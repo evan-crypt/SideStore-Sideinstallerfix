@@ -6,6 +6,7 @@
 //  Copyright © 2019 Riley Testut. All rights reserved.
 //
 
+#if os(tvOS)
 @preconcurrency import UIKit
 import SwiftUI
 #if !os(tvOS)
@@ -1438,4 +1439,5 @@ extension SettingsViewController: INUIAddVoiceShortcutViewControllerDelegate
         controller.dismiss(animated: true, completion: nil)
     }
 }
+#endif
 #endif

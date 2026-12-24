@@ -118,20 +118,13 @@ final class TabBarController: UITabBarController
         browseController.tabBarItem.image = UIImage(systemName: "bag")
         browseController.tabBarItem.selectedImage = UIImage(systemName: "bag.fill")
 
-        if let settingsNavigationController = controllers[Tab.settings.rawValue] as? UINavigationController,
-           let settingsRoot = settingsNavigationController.viewControllers.first
+        if let settingsNavigationController = controllers[Tab.settings.rawValue] as? UINavigationController
         {
-            let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak settingsNavigationController] _ in
+            let settingsController = SettingsController()
+            settingsController.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak settingsNavigationController] _ in
                 settingsNavigationController?.dismiss(animated: true)
             })
-            if settingsRoot.navigationItem.leftBarButtonItem == nil
-            {
-                settingsRoot.navigationItem.leftBarButtonItem = done
-            }
-            else
-            {
-                settingsRoot.navigationItem.rightBarButtonItem = done
-            }
+            settingsNavigationController.setViewControllers([settingsController], animated: false)
             settingsNavigationController.modalPresentationStyle = .pageSheet
         }
 

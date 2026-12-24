@@ -160,7 +160,7 @@ final class SelectProfileViewController: UITableViewController {
         guard !compatibleProfiles.isEmpty else {
             let alert = UIAlertController(
                 title: NSLocalizedString("No Compatible Profiles", comment: ""),
-                message: String(format: NSLocalizedString("No unexpired provisioning profiles matching '%@' with an imported signing certificate (.p12) were found locally.\n\nPlease go to Settings -> Profiles Management to import and configure a profile with its matching certificate.", comment: ""), self.installedApp.bundleIdentifier),
+                message: String(format: NSLocalizedString("No unexpired provisioning profiles matching '%@' with an imported signing certificate (.p12) were found locally.\n\nPlease go to Settings › Signing › Profiles to import and configure a profile with its matching certificate.", comment: ""), self.installedApp.bundleIdentifier),
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))

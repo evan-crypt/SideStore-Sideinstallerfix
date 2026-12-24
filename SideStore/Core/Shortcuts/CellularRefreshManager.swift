@@ -31,7 +31,7 @@ public final class CellularRefreshManager: @unchecked Sendable {
     }
 
     public var isEnabled: Bool {
-        return UserDefaults.standard.isCellularRefreshEnabled
+        return UserDefaults.standard.isCellularRefreshEnabled && ConnectionConfig.shared.mode != .direct
     }
 
     public var isCellularMode: Bool {

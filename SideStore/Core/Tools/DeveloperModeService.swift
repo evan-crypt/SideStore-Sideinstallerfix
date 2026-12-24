@@ -24,7 +24,7 @@ enum DeveloperModeError: LocalizedError {
         case .noPairingFile:
             return NSLocalizedString("Import or make a pairing file first.", comment: "")
         case .noEndpoint:
-            return NSLocalizedString("No device address yet. Turn on the SideStore tunnel in WireGuard and try again.", comment: "")
+            return NSLocalizedString("No device address yet. Join Wi-Fi or turn on Personal Hotspot and try again.", comment: "")
         case .ffi(let step, let message):
             return String(format: NSLocalizedString("%@ failed: %@", comment: ""), step, message)
         }
@@ -59,14 +59,7 @@ final class DeveloperModeService: @unchecked Sendable {
 
     @MainActor
     private static func endpoint() -> String? {
-        let config = ConnectionConfig.shared
-        if config.useLocalVPN {
-            return [config.overrideTunnelPeerIp, config.tunnelPeerIp ?? ""]
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty }
-        }
-        let remote = config.remoteServerIp.trimmingCharacters(in: .whitespacesAndNewlines)
-        return remote.isEmpty ? nil : remote
+        ConnectionConfig.shared.peer
     }
 
     private struct Inputs {
@@ -120,8 +113,10 @@ final class DeveloperModeService: @unchecked Sendable {
         var adapter: OpaquePointer?
         var handshake: OpaquePointer?
         var provider: OpaquePointer?
+        var session: DirectSession?
 
         deinit {
+            session?.stop()
             if let handshake { rsd_handshake_free(handshake) }
             if let adapter { adapter_free(adapter) }
             if let provider { idevice_provider_free(provider) }
@@ -139,6 +134,12 @@ final class DeveloperModeService: @unchecked Sendable {
 
     private func openRSD(_ inputs: Inputs) throws -> Tunnel {
         let tunnel = Tunnel()
+        if let session = openDirect() {
+            tunnel.session = session
+            tunnel.adapter = session.adapter
+            tunnel.handshake = session.handshake
+            return tunnel
+        }
         if inputs.proto == .rppairing {
             let bytes = Array(inputs.content.utf8)
             var pairingFile: OpaquePointer?

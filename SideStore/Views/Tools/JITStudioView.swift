@@ -112,7 +112,7 @@ struct JITToolView: View {
 
             ToolSection(NSLocalizedString("Good to know", comment: ""), icon: "info.circle.fill") {
                 SetupBullet(icon: "network", tint: .blue, title: NSLocalizedString("Tunnel on", comment: ""),
-                            detail: NSLocalizedString("Keep the SideStore tunnel in WireGuard connected. The developer disk image is mounted for you.", comment: ""))
+                            detail: NSLocalizedString("Stay on Wi-Fi or keep Personal Hotspot on. The developer disk image is mounted for you.", comment: ""))
                 SetupBullet(icon: "bolt.circle.fill", tint: .yellow, title: NSLocalizedString("No need to open the app first", comment: ""),
                             detail: NSLocalizedString("SideStore starts the app paused, attaches the debugger, then lets it run with JIT.", comment: ""))
                 SetupBullet(icon: "cpu", tint: .orange, title: NSLocalizedString("Newer chips on iOS 26", comment: ""),

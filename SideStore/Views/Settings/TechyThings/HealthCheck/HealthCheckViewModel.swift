@@ -8,6 +8,7 @@
 
 import SwiftUI
 import Minimuxer
+import MinimuxerCommon
 import Combine
 
 /*
@@ -30,7 +31,8 @@ final class HealthCheckViewModel: ObservableObject {
     @Published var isWiredSatisfied = false
     @Published var isUsbSatisfied = false
     @Published var isBridgeSatisfied = false
-    @Published var connectionMode: DeviceConnectionMode = .localVPN
+    @Published var connectionMode: DeviceConnectionMode = ConnectionConfig.shared.mode
+    @Published var directIp: String?
     @Published var isUTunAvailable = false
     @Published var isIKEv2IPSecAvailable = false
     
@@ -63,6 +65,7 @@ final class HealthCheckViewModel: ObservableObject {
 
     struct HealthCheckMetrics {
         let connectionMode: DeviceConnectionMode
+        let directIp: String?
         let wifi: Bool
         let wired: Bool
         let usb: Bool
@@ -116,8 +119,9 @@ final class HealthCheckViewModel: ObservableObject {
             protocolStr = "Unknown"
         }
         
-        let targetIp = mode == .localVPN ? (overrideTunnelPeerEffective ? overrideTunnelPeerIp : (ConnectionConfig.shared.tunnelPeerIp ?? "")) : remoteServerIp
-        let pingSuccess = !targetIp.isEmpty && minimuxer.core.testDeviceConnection(ifaddr: targetIp)
+        let directIp = mode == .direct ? DirectLink.probe() : nil
+        let targetIp = mode != .remoteServer ? (overrideTunnelPeerEffective ? overrideTunnelPeerIp : (ConnectionConfig.shared.tunnelPeerIp ?? "")) : remoteServerIp
+        let pingSuccess = directIp != nil || (!targetIp.isEmpty && minimuxer.core.testDeviceConnection(ifaddr: targetIp))
         
         let ddi = (try? await minimuxer.core.isDDIMounted()) ?? false
         let pairingVerified = (try? await fetchUDID(forceLive: true)) != nil
@@ -127,7 +131,7 @@ final class HealthCheckViewModel: ObservableObject {
         let scanned = minimuxer.network.activeInterfaces
         
         return HealthCheckMetrics(
-            connectionMode: mode,
+            connectionMode: mode, directIp: directIp,
             wifi: wifi, wired: wired, usb: usb, bridge: bridge, utun: utun, ipsec: ipsec,
             tunnelIfaceIp: tunnelIfaceIp, tunnelIfaceSubnetMask: tunnelIfaceSubnetMask, tunnelPeerIp: tunnelPeerIp,
             overrideTunnelPeerIp: overrideTunnelPeerIp, overrideTunnelPeerEffective: overrideTunnelPeerEffective,
@@ -175,7 +179,7 @@ final class HealthCheckViewModel: ObservableObject {
         self.isUTunAvailable = network.isUTunAvailable
         self.isIKEv2IPSecAvailable = network.isIKEv2IPSecAvailable
         self.availableInterfaces = network.activeInterfaces
-        self.networkSatisfied = network.isWifiSatisfied
+        self.networkSatisfied = network.isWifiSatisfied || (self.connectionMode == .direct && !DirectLink.addresses().isEmpty)
         if self.connectionMode == .localVPN {
             self.vpnSatisfied = network.isUTunAvailable
             if !self.isRPPairing {
@@ -196,7 +200,7 @@ final class HealthCheckViewModel: ObservableObject {
     nonisolated private func computeStatuses(
         _ m: HealthCheckMetrics
     ) -> CoreRequirementStatuses {
-        let netSat = m.wifi
+        let netSat = m.wifi || m.directIp != nil
         let vpnSat = m.utun
         let isRp = m.protocolStr == "Remote Pairing"
         let ipsecSat = isRp ? nil : m.ipsec
@@ -244,6 +248,7 @@ final class HealthCheckViewModel: ObservableObject {
     @MainActor
     func updateUI(metrics: HealthCheckMetrics, status: CoreRequirementStatuses) {
         self.connectionMode = metrics.connectionMode
+        self.directIp = metrics.directIp
         self.isWifiSatisfied = metrics.wifi
         self.isWiredSatisfied = metrics.wired
         self.isUsbSatisfied = metrics.usb

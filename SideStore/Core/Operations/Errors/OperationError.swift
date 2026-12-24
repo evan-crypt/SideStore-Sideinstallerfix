@@ -70,9 +70,9 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
         case .certificateRevoked(let appName):
             return "The signing certificate used to install “\(appName)” was revoked on the Apple Developer portal. Please re-sign or reinstall the app."
         case .customCertificateExpired(_, let activeTeam):
-            return "Your active custom/third-party signing certificate (Team: \(activeTeam)) has expired.\n\nIf you did not intend to use a custom certificate, please reset it in Settings -> Advanced -> Certificates."
+            return "Your active custom/third-party signing certificate (Team: \(activeTeam)) has expired.\n\nIf you did not intend to use a custom certificate, please reset it in Settings › Signing › Certificates."
         case .customCertificateRevoked(_, let activeTeam):
-            return "Your active custom/third-party signing certificate (Team: \(activeTeam)) was revoked on the Developer Portal.\n\nIf you did not intend to use a custom certificate, please reset it in Settings -> Advanced -> Certificates."
+            return "Your active custom/third-party signing certificate (Team: \(activeTeam)) was revoked on the Developer Portal.\n\nIf you did not intend to use a custom certificate, please reset it in Settings › Signing › Certificates."
         case .forbidden(let reason, _, _):
             return reason
         case .invalidApp(let reason):
@@ -98,9 +98,9 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
         case .missingUpdate(let appName):
             return "No supported update could be found for “\(appName)”."
         case .noConnection(let reason):
-            return "Network Connection Error:\n\(reason)\n\nPlease connect to Wi-Fi before attempting further operations."
+            return "Network Connection Error:\n\(reason)\n\nPlease connect to Wi-Fi or turn on Personal Hotspot first."
         case .noDevice(let reason):
-            return "SideStore is unable to reach the device endpoint:\n\(reason)\n\nPlease check your Connection Configuration in Settings."
+            return "SideStore is unable to reach the device endpoint:\n\(reason)\n\nPlease check Settings › Connection."
         case .noVPN(let reason):
             return "VPN Connection Error:\n\(reason)\n\nPlease make sure the SideStore tunnel is on in WireGuard and SideStore is open."
         case .notReachable(let reason):

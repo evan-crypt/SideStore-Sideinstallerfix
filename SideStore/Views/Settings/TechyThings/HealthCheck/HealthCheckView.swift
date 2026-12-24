@@ -26,7 +26,9 @@ struct HealthCheckView: View {
                             Text("SideStore Ready")
                                 .font(.title2)
                                 .fontWeight(.bold)
-                            Text(viewModel.connectionMode == .localVPN
+                            Text(viewModel.connectionMode == .direct
+                                 ? "All requirements met. Connected without a VPN."
+                                 : viewModel.connectionMode == .localVPN
                                  ? "All requirements met. Local device pairing & VPN tunnel active."
                                  : "All requirements met. Local device pairing & Remote server connection active."
                             )
@@ -57,7 +59,7 @@ struct HealthCheckView: View {
             Section(header: Text("Core Requirements")) {
                 DependencyRow(
                     title: "Network Connectivity",
-                    subtitle: viewModel.networkSatisfied == nil ? "Unknown" : (viewModel.isWifiSatisfied ? "Wi-Fi Active" : "No Connection"),
+                    subtitle: viewModel.networkSatisfied == nil ? "Unknown" : (viewModel.isWifiSatisfied ? "Wi-Fi Active" : (viewModel.networkSatisfied == true ? "Personal Hotspot Active" : "No Connection")),
                     isSatisfied: viewModel.networkSatisfied
                 )
                 
@@ -107,11 +109,15 @@ struct HealthCheckView: View {
                 HStack {
                     Text("Connection Mode")
                     Spacer()
-                    Text(viewModel.connectionMode == .localVPN ? "Local VPN" : "Remote Server")
+                    Text(viewModel.connectionMode.title)
                         .foregroundColor(.secondary)
                 }
                 
-                if viewModel.connectionMode == .localVPN {
+                if viewModel.connectionMode == .direct {
+                    ConfigRow(label: "This iPhone's IP", value: viewModel.directIp)
+                    ConfigRow(label: "Backup VPN IP", value: viewModel.tunnelPeerIp)
+                    ConfigRow(label: "Active Protocol", value: viewModel.activeProtocol)
+                } else if viewModel.connectionMode == .localVPN {
                     ConfigRow(label: "Tunnel Iface IP", value: viewModel.tunnelIfaceIp)
                     ConfigRow(label: "Tunnel Peer IP", value: viewModel.tunnelPeerIp)
                     ConfigRow(label: "Override Peer IP", value: viewModel.overrideTunnelPeerIp.isEmpty ? nil : viewModel.overrideTunnelPeerIp)

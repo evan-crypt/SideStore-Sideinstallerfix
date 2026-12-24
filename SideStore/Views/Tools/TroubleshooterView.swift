@@ -6,6 +6,7 @@
 #if os(iOS)
 import SwiftUI
 import Minimuxer
+import MinimuxerCommon
 
 enum CheckState: Equatable {
     case waiting, running, passed, warning, failed
@@ -26,8 +27,8 @@ struct TroubleshootCheck: Identifiable, Equatable {
 @MainActor
 final class TroubleshooterModel: ObservableObject {
     @Published var checks: [TroubleshootCheck] = [
-        TroubleshootCheck(id: 0, title: NSLocalizedString("WireGuard tunnel", comment: "")),
-        TroubleshootCheck(id: 1, title: NSLocalizedString("Device answers through the tunnel", comment: "")),
+        TroubleshootCheck(id: 0, title: NSLocalizedString("Connection route", comment: "")),
+        TroubleshootCheck(id: 1, title: NSLocalizedString("Device answers", comment: "")),
         TroubleshootCheck(id: 2, title: NSLocalizedString("Pairing file", comment: "")),
         TroubleshootCheck(id: 3, title: NSLocalizedString("Device connection", comment: "")),
         TroubleshootCheck(id: 4, title: NSLocalizedString("Apple ID", comment: "")),
@@ -73,9 +74,17 @@ final class TroubleshooterModel: ObservableObject {
 
         await begin(0)
         let config = ConnectionConfig.shared
-        let usesVPN = config.useLocalVPN
+        let mode = config.mode
+        let direct = await Task.detached { mode == .direct ? DirectLink.probe() : nil }.value
+        let hasNetwork = !DirectLink.addresses().isEmpty
         let tunnelUp = await Task.detached { minimuxer.network.activeInterfaces.contains { $0.name.lowercased().hasPrefix("utun") } }.value
-        if !usesVPN {
+        if direct != nil {
+            update(0, .passed, NSLocalizedString("Connecting without a VPN.", comment: ""))
+        } else if mode == .direct && !tunnelUp {
+            update(0, .failed, hasNetwork
+                   ? NSLocalizedString("This iPhone refused the connection without a VPN. Pick WireGuard in Settings › Connection.", comment: "")
+                   : NSLocalizedString("Join Wi-Fi or turn on Personal Hotspot.", comment: ""))
+        } else if mode == .remoteServer {
             update(0, .passed, NSLocalizedString("Remote server mode, no tunnel needed.", comment: ""))
         } else if tunnelUp {
             update(0, .passed, NSLocalizedString("A VPN tunnel is on.", comment: ""))
@@ -84,11 +93,12 @@ final class TroubleshooterModel: ObservableObject {
         }
 
         await begin(1)
-        let target = config.overrideTunnelPeerIp.isEmpty ? (config.tunnelPeerIp ?? "") : config.overrideTunnelPeerIp
-        let peer = usesVPN ? target : config.remoteServerIp
-        let reachable = await Task.detached { !peer.isEmpty && minimuxer.core.testDeviceConnection(ifaddr: peer, timeout: 500) }.value
+        let peer = direct ?? config.peer ?? ""
+        let reachable = await Task.detached { direct != nil || (!peer.isEmpty && minimuxer.core.testDeviceConnection(ifaddr: peer, timeout: 500)) }.value
         if reachable {
             update(1, .passed, String(format: NSLocalizedString("%@ answered.", comment: ""), peer))
+        } else if mode != .localVPN {
+            update(1, .failed, NSLocalizedString("No answer.", comment: ""))
         } else {
             update(1, .failed, NSLocalizedString("No answer. Restart the loopback server, then turn the WireGuard tunnel off and on.", comment: ""), fix: .restartProxy)
         }
@@ -287,7 +297,7 @@ struct TroubleshooterView: View {
             NavigationLink(destination: SelfPairView()) { fixLabel(NSLocalizedString("Pair This iPhone", comment: "")) }
                 .buttonStyle(.plain)
         case .signIn:
-            Text(NSLocalizedString("Sign in from the Settings tab.", comment: ""))
+            Text(NSLocalizedString("Sign in from Settings.", comment: ""))
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.sideStorePrimary)
                 .padding(.leading, 36)

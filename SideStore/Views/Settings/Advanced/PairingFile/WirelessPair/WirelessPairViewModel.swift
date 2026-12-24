@@ -113,7 +113,7 @@ final class WirelessPairViewModel: ObservableObject {
         let config = ConnectionConfig.shared
         let port = remotePairingPortCache != 0 ? remotePairingPortCache : AppConstants.Minimuxer.remotePairingPort
 
-        guard config.useLocalVPN else {
+        guard config.mode != .remoteServer else {
             let remote = config.remoteServerIp.trimmingCharacters(in: .whitespacesAndNewlines)
             return (ip: !remote.isEmpty ? remote : AppConstants.Connection.defaultRemoteServerIP, port: port)
         }

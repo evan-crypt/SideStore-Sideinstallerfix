@@ -9,6 +9,7 @@
 import SwiftUI
 import Combine
 import Minimuxer
+import MinimuxerCommon
 import Darwin
 
 private typealias SButton = SwiftUI.Button
@@ -57,7 +58,12 @@ struct AnimatedCheckmarkView: View {
 struct ConnectionConfigView: View {
     @Environment(\.presentationMode) var presentationMode
     @ObservedObject private var config = ConnectionConfig.shared
-    @State private var draftUseLocalVPN: Bool = ConnectionConfig.shared.useLocalVPN
+    @State private var isTesting = false
+    @State private var testResult: String?
+    @State private var testPassed = false
+    @State private var exportURL: URL?
+    @State private var emProxyOn = UserDefaults.standard.enableEMPforWireguard
+    @State private var showRestart = false
     @State private var draftOverrideTunnelPeerIp: String = ConnectionConfig.shared.overrideTunnelPeerIp
     @State private var draftRemoteServerIp: String = ConnectionConfig.shared.remoteServerIp
     @State private var draftRemotePairingPortOverride: String = ""
@@ -72,11 +78,12 @@ struct ConnectionConfigView: View {
     var body: some View {
         ZStack {
             List {
-                Section {
-                    Toggle("Use Local VPN", isOn: $draftUseLocalVPN)
-                }
+                modeSection
+                testSection
 
-                if draftUseLocalVPN {
+                if config.mode == .direct {
+                    directSection
+                } else if config.mode == .localVPN {
                     Section(header: Text("Auto Discovered from network")) {
                         Group {
                             networkConfigRow(label: "Tunnel IP", text: Binding<String?>(get: { config.formattedTunnelIface }, set: { _ in }), editable: false)
@@ -157,7 +164,11 @@ struct ConnectionConfigView: View {
                     }
                 }
 
-                if UserDefaults.standard.enableEMPforWireguard || UserDefaults.standard.alwaysShowWireGuardConfig {
+                if config.mode != .remoteServer {
+                    wireGuardSection
+                }
+
+                if config.mode != .remoteServer && showsWireGuardServer {
                     Section {
                         networkConfigRow(
                             label: "Bind Host / IP",
@@ -177,17 +188,16 @@ struct ConnectionConfigView: View {
                     }
                 }
             }
-            .navigationTitle("Connection Config")
+            .navigationTitle(NSLocalizedString("Connection", comment: ""))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    SButton("Confirm") {
+                    SButton(NSLocalizedString("Save", comment: "")) {
                         Task { await commitChanges() }
                     }
                 }
             }
             .disabled(showConfirmDialog)
             .onAppear {
-                draftUseLocalVPN = config.useLocalVPN
                 draftOverrideTunnelPeerIp = config.overrideTunnelPeerIp
                 draftRemoteServerIp = config.remoteServerIp
                 let portOverride = UserDefaults.standard.remotePairingPortOverride
@@ -196,6 +206,21 @@ struct ConnectionConfigView: View {
                 draftWireGuardServerPort = String(config.wireguardServerPort)
                 alwaysShowWireGuardConfig = UserDefaults.standard.alwaysShowWireGuardConfig
                 acceptIPv6ConnectionConfig = UserDefaults.standard.acceptIPv6ConnectionConfig
+            }
+            .sheet(isPresented: Binding(get: { exportURL != nil }, set: { if !$0 { exportURL = nil } })) {
+                if let exportURL { ActivityViewController(activityItems: [exportURL]) }
+            }
+            .alert(NSLocalizedString("Restart Required", comment: ""), isPresented: $showRestart) {
+                SwiftUI.Button(NSLocalizedString("Restart Now", comment: ""), role: .destructive) {
+                    UserDefaults.standard.enableEMPforWireguard = emProxyOn
+                    UserDefaults.standard.synchronize()
+                    exit(0)
+                }
+                SwiftUI.Button(NSLocalizedString("Cancel", comment: ""), role: .cancel) {
+                    emProxyOn = UserDefaults.standard.enableEMPforWireguard
+                }
+            } message: {
+                Text(NSLocalizedString("SideStore has to restart to change the WireGuard server.", comment: ""))
             }
             .alert("Invalid Configuration", isPresented: $showValidationErrorAlert) {
                 SwiftUI.Button("OK", role: .cancel) {}
@@ -245,6 +270,123 @@ struct ConnectionConfigView: View {
         .animation(.easeInOut, value: showConfirmDialog)
     }
 
+    private var showsWireGuardServer: Bool {
+        UserDefaults.standard.enableEMPforWireguard || UserDefaults.standard.alwaysShowWireGuardConfig
+    }
+
+    private var modeSection: some View {
+        Section {
+            ForEach([DeviceConnectionMode.direct, .localVPN, .remoteServer], id: \.self) { mode in
+                SButton { pick(mode) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(mode.title).font(.body.weight(.semibold)).foregroundColor(.primary)
+                                if mode == .direct {
+                                    Text(NSLocalizedString("Default", comment: ""))
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundColor(.sideStorePrimary)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.sideStorePrimary.opacity(0.15), in: Capsule())
+                                }
+                            }
+                            Text(mode.summary).font(.caption).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: config.mode == mode ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundColor(config.mode == mode ? .sideStorePrimary : .secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+        } header: {
+            Text(NSLocalizedString("How SideStore connects", comment: ""))
+        } footer: {
+            if !DirectLink.isSupported {
+                Text(NSLocalizedString("No VPN needs iOS 17.4 or newer, so SideStore uses your VPN on this device.", comment: ""))
+            }
+        }
+    }
+
+    private var testSection: some View {
+        Section {
+            SButton { Task { await test() } } label: {
+                HStack {
+                    Label(NSLocalizedString("Test Connection", comment: ""), systemImage: "bolt.horizontal.circle")
+                    Spacer()
+                    if isTesting { ProgressView() }
+                }
+            }
+            .disabled(isTesting)
+            if let testResult {
+                Label(testResult, systemImage: testPassed ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                    .font(.footnote)
+                    .foregroundColor(testPassed ? .green : .red)
+            }
+        }
+    }
+
+    private var directSection: some View {
+        Section {
+            networkConfigRow(label: "This iPhone's IP", text: .constant(config.directIp), editable: false)
+            networkConfigRow(
+                label: "Answers",
+                text: .constant(config.directIp == nil ? ActiveState.no.rawValue : ActiveState.yes.rawValue),
+                editable: false,
+                textColor: config.directIp == nil ? .red : .green
+            )
+            networkConfigRow(label: "Backup VPN", text: .constant(config.tunnelPeerIp), editable: false)
+        } header: {
+            Text(NSLocalizedString("No VPN", comment: ""))
+        } footer: {
+            Text(NSLocalizedString("Needs Wi-Fi, or Personal Hotspot turned on. Mobile data alone and Airplane Mode don't work. If the test fails on your iOS version, pick WireGuard / VPN.", comment: ""))
+        }
+    }
+
+    private var wireGuardSection: some View {
+        Section {
+            SButton { exportURL = Bundle.main.url(forResource: "SideStore", withExtension: "conf") } label: {
+                Label(NSLocalizedString("Share WireGuard Tunnel", comment: ""), systemImage: "square.and.arrow.up")
+            }
+            Toggle(NSLocalizedString("WireGuard Server", comment: ""), isOn: Binding(
+                get: { emProxyOn },
+                set: { emProxyOn = $0; showRestart = true }
+            ))
+        } header: {
+            Text(NSLocalizedString("WireGuard", comment: ""))
+        } footer: {
+            Text(config.mode == .direct
+                 ? NSLocalizedString("Only a backup. You can leave WireGuard uninstalled.", comment: "")
+                 : NSLocalizedString("Share the tunnel to the WireGuard app, then turn it on there.", comment: ""))
+        }
+    }
+
+    private func pick(_ mode: DeviceConnectionMode) {
+        guard config.mode != mode else { return }
+        config.mode = mode
+        testResult = nil
+        Task { await bindConnectionConfig() }
+    }
+
+    private func test() async {
+        isTesting = true
+        testResult = nil
+        defer { isTesting = false }
+        await bindConnectionConfig()
+        switch await isMinimuxerReady() {
+        case .success:
+            testPassed = true
+            testResult = config.isDirect
+                ? NSLocalizedString("Connected. Your iPhone answered on this network.", comment: "")
+                : NSLocalizedString("Connected.", comment: "")
+        case .failure(let error):
+            testPassed = false
+            testResult = error.asOperationError.localizedDescription
+        }
+    }
+
     private func isIPv6Address(_ value: String) -> Bool {
         var clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
         clean = clean.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
@@ -268,7 +410,7 @@ struct ConnectionConfigView: View {
     private func validateInputs() -> String? {
         let acceptIPv6 = UserDefaults.standard.acceptIPv6ConnectionConfig
 
-        if draftUseLocalVPN {
+        if config.mode != .remoteServer {
             let overridePeer = draftOverrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines)
             if !overridePeer.isEmpty && isIPv6Address(overridePeer) {
                 guard acceptIPv6 else {
@@ -300,7 +442,7 @@ struct ConnectionConfigView: View {
                 }
             }
         }
-        if UserDefaults.standard.enableEMPforWireguard || UserDefaults.standard.alwaysShowWireGuardConfig {
+        if config.mode != .remoteServer && showsWireGuardServer {
             let host = draftWireGuardServerHost.trimmingCharacters(in: .whitespaces)
             guard !host.isEmpty else {
                 return "Bind Host / IP cannot be empty."
@@ -326,11 +468,10 @@ struct ConnectionConfigView: View {
             self.showValidationErrorAlert = true
             return
         }
-        config.useLocalVPN = draftUseLocalVPN
         config.overrideTunnelPeerIp = draftOverrideTunnelPeerIp
         config.remoteServerIp = draftRemoteServerIp
         config.wireguardServerHost = draftWireGuardServerHost.trimmingCharacters(in: .whitespaces)
-        config.wireguardServerPort = UInt16(draftWireGuardServerPort)!
+        config.wireguardServerPort = UInt16(draftWireGuardServerPort) ?? AppConstants.Proxy.defaultPort
         if minimuxer.gateway.pairingFileType == .rppairing {
             let portStr = draftRemotePairingPortOverride.trimmingCharacters(in: .whitespacesAndNewlines)
             if let port = Int(portStr), port > 0 && port <= 65535 {

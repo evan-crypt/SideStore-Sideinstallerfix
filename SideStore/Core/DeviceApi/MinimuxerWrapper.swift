@@ -132,7 +132,8 @@ private func withRemotePairingRetry<T>(_ operation: () async throws -> T) async 
     do {
         return try await operation()
     } catch {
-        guard UserDefaults.standard.isAutoRetryRemotePairingPortEnabled,
+        guard !ConnectionConfig.shared.isDirect,
+              UserDefaults.standard.isAutoRetryRemotePairingPortEnabled,
               minimuxer.gateway.pairingFileType == .rppairing,
               isRetriableRemotePairingError(error) else 
         {
@@ -162,6 +163,7 @@ func bindConnectionConfig() async {
 
     debugLog("[SideStore] bindTunnelConfig() invoked")
     let config = ConnectionConfig.shared
+    DirectLink.setRecord { lockdownRecord() }
     let configBinding = ConnectionConfigBinding(
         setTunnelIfaceIp: { value in Task { @MainActor in config.tunnelIfaceIp = value } },
         setTunnelPeerIp: { value in Task { @MainActor in config.tunnelPeerIp = value } },
@@ -172,7 +174,8 @@ func bindConnectionConfig() async {
         setRemoteReachable: { value in Task { @MainActor in config.remoteReachable = value } },
         getOverrideTunnelPeerIp: { config.overrideTunnelPeerIp },
         setOverrideTunnelPeerReachable: { value in Task { @MainActor in config.overrideTunnelPeerReachable = value } },
-        getConnectionMode: { config.useLocalVPN ? .localVPN : .remoteServer },
+        setDirectIp: { value in Task { @MainActor in config.directIp = value } },
+        getConnectionMode: { config.mode },
         resolveServicePort: { failed in
             guard UserDefaults.standard.isAutoRetryRemotePairingPortEnabled else {
                 return failed
@@ -193,6 +196,31 @@ func bindConnectionConfig() async {
         }
     )
     await minimuxer.core.bindConnectionConfig(configBinding)
+}
+
+private func lockdownRecord() -> Data? {
+    let manager = PairingFileManager.shared
+    for proto in [PairingProtocol.lockdown, .rppairing] {
+        if let content = manager.fetchPairingFile(for: proto),
+           let file = try? PairingFileParser.parse(content: content, preferred: .lockdown) {
+            return file.rawData
+        }
+    }
+    return nil
+}
+
+func openDirect() -> DirectSession? {
+    guard ConnectionConfig.shared.isDirect else { return nil }
+    #if targetEnvironment(simulator)
+    return nil
+    #else
+    do {
+        return try Minimuxer.openDirect()
+    } catch {
+        debugLog("[SideStore] openDirect() failed: \(error.localizedDescription)")
+        return nil
+    }
+    #endif
 }
 
 func getDeviceConnectionMode() async -> DeviceConnectionMode {
@@ -220,7 +248,7 @@ public func ensureMinimuxerReady() async throws {
         } catch {
             if !minimuxer.network.isWifiSatisfied {
                 UserDefaults.standard.pendingWiFiRefresh = true
-                throw OperationError.noConnection(reason: NSLocalizedString("You're on mobile data. iOS only lets SideStore reach this iPhone over Wi-Fi, so join any Wi-Fi or a friend's Personal Hotspot. SideStore will refresh your apps the next time you open it on Wi-Fi.", comment: ""))
+                throw OperationError.noConnection(reason: NSLocalizedString("You're on mobile data. SideStore reaches this iPhone over Wi-Fi, so join any Wi-Fi or turn on your Personal Hotspot. SideStore will refresh your apps the next time you open it on Wi-Fi.", comment: ""))
             }
             throw error
         }
@@ -235,8 +263,15 @@ extension MinimuxerError {
         return reason.replacingOccurrences(of: "LocalDevVPN is not connected", with: "the SideStore tunnel in WireGuard is not on")
     }
 
+    private static func directReason(_ reason: String) -> String {
+        reason + "\n\n" + NSLocalizedString("Try again on the other network (Wi-Fi or Personal Hotspot), or pick WireGuard / VPN in Settings › Connection.", comment: "")
+    }
+
     var asOperationError: OperationError {
+        let isDirect = ConnectionConfig.shared.isDirect
         switch self {
+        case .noVPN(let reason) where isDirect, .invalidVPN(let reason) where isDirect, .notReachable(let reason) where isDirect:
+            return .notReachable(reason: Self.directReason(reason))
         case .noDevice(let reason):             return .noDevice(reason: reason)
         case .noConnection(let reason):         return .noConnection(reason: reason)
         case .notReachable(let reason):         return .notReachable(reason: reason)

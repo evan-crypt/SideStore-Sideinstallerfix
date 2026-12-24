@@ -80,7 +80,11 @@ class AltAppIconsViewController: UICollectionViewController
         let collectionViewLayout = self.makeLayout()
         self.collectionView.collectionViewLayout = collectionViewLayout
         
+        #if os(tvOS)
         self.collectionView.backgroundColor = UIColor(resource: .settingsBackground)
+        #else
+        self.collectionView.backgroundColor = .systemGroupedBackground
+        #endif
         
         do
         {
@@ -110,7 +114,7 @@ class AltAppIconsViewController: UICollectionViewController
             var configuration = UIListContentConfiguration.cell()
             configuration.text = section.localizedName
             configuration.textProperties.font = font
-            configuration.textProperties.color = .white.withAlphaComponent(0.8)
+            configuration.textProperties.color = .secondaryLabel
             headerView.contentConfiguration = configuration
             
             headerView.backgroundConfiguration = .clear()
@@ -166,13 +170,14 @@ private extension AltAppIconsViewController
 
             if isSelected
             {
-                cell.accessories = [.checkmark(options: .init(tintColor: .white))]
+                cell.accessories = [.checkmark(options: .init(tintColor: .altPrimary))]
             }
             else
             {
                 cell.accessories = []
             }
             
+            #if os(tvOS)
             var backgroundConfiguration = UIBackgroundConfiguration.listPlainCell()
             backgroundConfiguration.backgroundColorTransformer = UIConfigurationColorTransformer { [weak cell] c in
                 if let state = cell?.configurationState, state.isHighlighted 
@@ -187,6 +192,7 @@ private extension AltAppIconsViewController
                         
             // Ensure text is legible on green background.
             cell.overrideUserInterfaceStyle = .dark
+            #endif
         }
         
         return dataSource

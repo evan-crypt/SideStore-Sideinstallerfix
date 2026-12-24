@@ -172,7 +172,7 @@ final class SignableCertificatesListViewController: UITableViewController {
         guard !signableCerts.isEmpty else {
             let alert = UIAlertController(
                 title: NSLocalizedString("No Signing Certificates", comment: ""),
-                message: NSLocalizedString("No valid signing certificates with private keys were found locally. Please import or create a certificate in Settings -> Certificates first.", comment: ""),
+                message: NSLocalizedString("No valid signing certificates with private keys were found locally. Please import or create a certificate in Settings › Signing › Certificates first.", comment: ""),
                 preferredStyle: .alert
             )
             alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))

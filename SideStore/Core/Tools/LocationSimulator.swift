@@ -25,7 +25,7 @@ enum LocationSimulatorError: LocalizedError {
         case .noPairingFile:
             return NSLocalizedString("Import a pairing file first.", comment: "")
         case .noEndpoint:
-            return NSLocalizedString("No device address yet. Turn on the SideStore tunnel in WireGuard and try again.", comment: "")
+            return NSLocalizedString("No device address yet. Join Wi-Fi or turn on Personal Hotspot and try again.", comment: "")
         case .ffi(let step, let message):
             return String(format: NSLocalizedString("%@ failed: %@", comment: ""), step, message)
         case .ddi(let message):
@@ -81,6 +81,7 @@ final class LocationSimulator: @unchecked Sendable {
     #if canImport(IDevice)
     private var adapter: OpaquePointer?
     private var handshake: OpaquePointer?
+    private var direct: DirectSession?
     private var dtx: OpaquePointer?
     private var provider: OpaquePointer?
     private var dtxMessageID: UInt32 = 0
@@ -154,14 +155,7 @@ final class LocationSimulator: @unchecked Sendable {
 
     @MainActor
     private func endpoint() -> String? {
-        let config = ConnectionConfig.shared
-        if config.useLocalVPN {
-            return [config.overrideTunnelPeerIp, config.tunnelPeerIp ?? ""]
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty }
-        }
-        let remote = config.remoteServerIp.trimmingCharacters(in: .whitespacesAndNewlines)
-        return remote.isEmpty ? nil : remote
+        ConnectionConfig.shared.peer
     }
 
     private func connectionInputs() async throws -> (PairingProtocol, String, String) {
@@ -222,6 +216,12 @@ final class LocationSimulator: @unchecked Sendable {
     }
 
     private func openTunnel(proto: PairingProtocol, content: String, ip: String) throws {
+        if let session = openDirect() {
+            direct = session
+            adapter = session.adapter
+            handshake = session.handshake
+            return
+        }
         let bytes = Array(content.utf8)
         if proto == .rppairing {
             var pairingFile: OpaquePointer?
@@ -393,6 +393,8 @@ final class LocationSimulator: @unchecked Sendable {
     }
 
     private func teardown() {
+        direct?.stop()
+        direct = nil
         if let dtx { debug_proxy_free(dtx) }
         if let handshake { rsd_handshake_free(handshake) }
         if let adapter { adapter_free(adapter) }

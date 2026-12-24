@@ -57,6 +57,7 @@ final class HomeStatusModel: ObservableObject {
     @Published var apps: [InstalledApp] = []
 
     private struct ConnectionSnapshot: Sendable {
+        let direct: Bool
         let tunnelUp: Bool
         let reachable: Bool
         let ready: Bool
@@ -75,25 +76,29 @@ final class HomeStatusModel: ObservableObject {
         let localItems = makeLocalItems()
         items = [connectionPlaceholder()] + localItems
 
-        let targetIp = ConnectionConfig.shared.tunnelPeerIp ?? AppConstants.Connection.defaultOverrideIP
+        let mode = ConnectionConfig.shared.mode
+        let targetIp = mode == .remoteServer
+            ? ConnectionConfig.shared.remoteServerIp
+            : ConnectionConfig.shared.tunnelPeerIp ?? AppConstants.Connection.defaultOverrideIP
         let snapshot = await Task.detached(priority: .userInitiated) { () -> ConnectionSnapshot in
             let tunnelUp = minimuxer.network.activeInterfaces.contains {
                 $0.name.lowercased().hasPrefix("utun") && $0.ip.hasPrefix("10.7.")
             }
-            let reachable = !targetIp.isEmpty && minimuxer.core.testDeviceConnection(ifaddr: targetIp, timeout: 300)
+            let direct = mode == .direct && DirectLink.probe() != nil
+            let reachable = direct || (!targetIp.isEmpty && minimuxer.core.testDeviceConnection(ifaddr: targetIp, timeout: 300))
             let result = await minimuxer.core.isReady(withDDIMountCheck: false)
             switch result {
             case .success:
-                return ConnectionSnapshot(tunnelUp: tunnelUp, reachable: reachable, ready: true, readyError: nil, result: result)
+                return ConnectionSnapshot(direct: direct, tunnelUp: tunnelUp, reachable: reachable, ready: true, readyError: nil, result: result)
             case .failure(let error):
-                return ConnectionSnapshot(tunnelUp: tunnelUp, reachable: reachable, ready: false, readyError: error.localizedDescription, result: result)
+                return ConnectionSnapshot(direct: direct, tunnelUp: tunnelUp, reachable: reachable, ready: false, readyError: error.localizedDescription, result: result)
             }
         }.value
         PairingRepair.shared.record(snapshot.result)
-        onWiFi = snapshot.ready || minimuxer.network.isWifiSatisfied
+        onWiFi = snapshot.ready || snapshot.direct || minimuxer.network.isWifiSatisfied
 
         items = [connectionItem(snapshot)] + makeLocalItems()
-        tunnelOff = ConnectionConfig.shared.useLocalVPN && !snapshot.tunnelUp && !snapshot.reachable
+        tunnelOff = mode == .localVPN && !snapshot.tunnelUp && !snapshot.reachable
 
         let problems = items.filter { $0.level == .bad }
         if snapshot.ready && problems.isEmpty {
@@ -113,7 +118,7 @@ final class HomeStatusModel: ObservableObject {
 
     private func connectionPlaceholder() -> StatusItem {
         StatusItem(id: "tunnel", icon: "network.badge.shield.half.filled",
-                   title: NSLocalizedString("WireGuard Tunnel", comment: ""),
+                   title: NSLocalizedString("Connection", comment: ""),
                    value: NSLocalizedString("Checking…", comment: ""), detail: nil,
                    level: .unknown, action: .healthCheck)
     }
@@ -122,10 +127,23 @@ final class HomeStatusModel: ObservableObject {
         let value: String
         let detail: String?
         let level: StatusLevel
-        if snapshot.reachable {
+        let mode = ConnectionConfig.shared.mode
+        if snapshot.ready || (snapshot.reachable && !snapshot.direct) {
             value = NSLocalizedString("Connected", comment: "")
-            detail = nil
+            detail = snapshot.direct ? NSLocalizedString("No VPN needed", comment: "") : mode.title
             level = .good
+        } else if snapshot.direct {
+            value = NSLocalizedString("Not ready", comment: "")
+            detail = NSLocalizedString("Your iPhone answers, but the connection didn't finish. Check the pairing file, or switch to WireGuard in Settings › Connection.", comment: "")
+            level = .bad
+        } else if mode == .direct {
+            value = NSLocalizedString("No network", comment: "")
+            detail = NSLocalizedString("Join Wi-Fi or turn on Personal Hotspot.", comment: "")
+            level = .bad
+        } else if mode == .remoteServer {
+            value = NSLocalizedString("No answer", comment: "")
+            detail = NSLocalizedString("The remote server didn't answer. Check its IP in Settings › Connection.", comment: "")
+            level = .bad
         } else if snapshot.tunnelUp {
             value = NSLocalizedString("No answer", comment: "")
             detail = NSLocalizedString("WireGuard is on but SideStore's server didn't answer. Close other apps using port 51820 and reopen SideStore.", comment: "")
@@ -136,7 +154,7 @@ final class HomeStatusModel: ObservableObject {
             level = .bad
         }
         return StatusItem(id: "tunnel", icon: "network.badge.shield.half.filled",
-                          title: NSLocalizedString("WireGuard Tunnel", comment: ""),
+                          title: NSLocalizedString("Connection", comment: ""),
                           value: value, detail: detail, level: level, action: .healthCheck)
     }
 
@@ -545,7 +563,7 @@ struct HomeView: View {
             Label(NSLocalizedString("You're on mobile data", comment: ""), systemImage: "antenna.radiowaves.left.and.right")
                 .font(.headline)
                 .foregroundColor(.orange)
-            Text(NSLocalizedString("iOS only lets SideStore reach this iPhone over Wi-Fi. Join any Wi-Fi or a friend's Personal Hotspot to install or refresh. If a refresh fails now, SideStore retries it the next time you open it on Wi-Fi.", comment: ""))
+            Text(NSLocalizedString("SideStore reaches this iPhone over Wi-Fi. Join any Wi-Fi, or turn on your Personal Hotspot (nobody has to join it), to install or refresh. If a refresh fails now, SideStore retries it the next time you open it on Wi-Fi.", comment: ""))
                 .font(.subheadline)
                 .foregroundColor(.secondary)
         }

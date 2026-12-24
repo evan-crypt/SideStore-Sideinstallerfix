@@ -98,7 +98,7 @@ struct DeveloperModeSection: View {
                 }
             }
             .font(.subheadline)
-            Text(NSLocalizedString("If Developer Mode is missing from Settings › Privacy & Security, SideStore can ask iOS to show it. This needs a working pairing file and the WireGuard tunnel. Turning it on restarts the iPhone.", comment: ""))
+            Text(NSLocalizedString("If Developer Mode is missing from Settings › Privacy & Security, SideStore can ask iOS to show it. This needs a working pairing file. Turning it on restarts the iPhone.", comment: ""))
                 .font(.footnote)
                 .foregroundColor(.secondary)
             HStack(spacing: 10) {

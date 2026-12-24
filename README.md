@@ -10,7 +10,7 @@
 
 ![Alt](https://repobeats.axiom.co/api/embed/3a329ce95955690b9a9366f8d5598626a847d96c.svg "Repobeats analytics image")
 
-SideStore is an iOS application that allows you to sideload apps onto your iOS device with just your Apple ID. SideStore resigns apps with your personal development certificate, and then uses a [specially designed VPN](https://github.com/jkcoxson/em_proxy) in order to trick iOS into installing them. SideStore will periodically "refresh" your apps in the background, to keep their normal 7-day development period from expiring.
+SideStore is an iOS application that allows you to sideload apps onto your iOS device with just your Apple ID. SideStore resigns apps with your personal development certificate, and then connects to the iPhone it runs on to install them. By default this needs no VPN (see [Connecting without a VPN](#connecting-without-a-vpn)). SideStore will periodically "refresh" your apps in the background, to keep their normal 7-day development period from expiring.
 
 SideStore's goal is to provide an untethered sideloading experience. It's a community driven fork of [AltStore](https://github.com/rileytestut/AltStore), and has already implemented some of the community's most-requested features.
 
@@ -27,11 +27,21 @@ Why iOS 14? Targeting such a recent version of iOS allows us to accelerate devel
 ### SideStore
 SideStore is a just regular, sandboxed iOS application. The AltStore app target contains the vast majority of SideStore's functionality, including all the logic for downloading and updating apps through SideStore. SideStore makes heavy use of standard iOS frameworks and technologies most iOS developers are familiar with.
 
+### Connecting without a VPN
+SideStore opens a socket to the iPhone's own `lockdownd` (port 62078) from its Wi-Fi or Personal Hotspot address, sent over the loopback interface. iOS accepts that as a local connection, so no VPN app is needed. From there it opens a CoreDeviceProxy tunnel and does everything through it.
+
+- Needs iOS 17.4 or newer, and Wi-Fi or Personal Hotspot turned on. Mobile data alone and Airplane Mode don't work.
+- With a lockdown pairing file it opens a paired session first. Otherwise it starts the tunnel directly, as SideInstaller does.
+- If that fails and a WireGuard or LocalDevVPN tunnel is on, SideStore uses the tunnel.
+- Switch it under Settings › Connection.
+
+The idea comes from [SideInstaller](https://github.com/FrizzleM/SideInstaller) and [ldprobe](https://github.com/zhosix/ldprobe). No code from either is included.
+
 ### EM Proxy
-[EM Proxy](https://github.com/jkcoxson/em_proxy) powers the defining feature of SideStore: untethered app installation. By leveraging a custom-built App Store app with additional entitlements ([LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN)) to create the VPN tunnel for us, it allows SideStore to take advantage of [Jitterbug](https://github.com/osy/Jitterbug)'s loopback method without requiring a paid developer account.
+[EM Proxy](https://github.com/jkcoxson/em_proxy) is the WireGuard route, used as a backup or when picked in Settings. By leveraging a custom-built App Store app with additional entitlements ([LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN)) to create the VPN tunnel for us, it allows SideStore to take advantage of [Jitterbug](https://github.com/osy/Jitterbug)'s loopback method without requiring a paid developer account.
 
 ### Minimuxer
-[Minimuxer](https://github.com/jkcoxson/minimuxer) is a lockdown muxer that can run inside iOS’s sandbox. It replicates Apple’s usbmuxd protocol on macOS to “discover” devices to interface with LocalDevVPN on-device.
+[Minimuxer](https://github.com/jkcoxson/minimuxer) is a lockdown muxer that can run inside iOS’s sandbox. It replicates Apple’s usbmuxd protocol on macOS to “discover” devices to interface with on-device. Its source lives in `Dependencies/minimuxer`, with the no-VPN route added.
 
 ### Roxas
 [Roxas](https://github.com/rileytestut/roxas) is Riley Testut's internal framework from AltStore used across many of their iOS projects, developed to simplify a variety of common tasks used in iOS development.
