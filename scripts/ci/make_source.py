@@ -92,7 +92,7 @@ def main():
         "name": "SideStore",
         "bundleIdentifier": info["CFBundleIdentifier"],
         "developerName": "SideStore Team & 3devann-lab",
-        "subtitle": "SideStore with WireGuard and SideInstaller features.",
+        "subtitle": "SideStore that connects without a VPN.",
         "localizedDescription": "SideStore built from github.com/" + args.repo + ".",
         "iconURL": ICON,
         "tintColor": "A405FA",
