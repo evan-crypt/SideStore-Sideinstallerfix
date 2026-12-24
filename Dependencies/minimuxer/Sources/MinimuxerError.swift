@@ -146,6 +146,9 @@ extension DeviceGatewayError {
         if code == .invalidPairingFile {
             return .invalidPairing(protocol: activeProtocol, reason: reason)
         }
+        if code == .noConnection {
+            return .notReachable(reason)
+        }
         if isVPNDrop {
             return .invalidVPN(reason)
         }

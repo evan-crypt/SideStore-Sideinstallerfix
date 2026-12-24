@@ -78,6 +78,7 @@ public final class IdeviceGateway: BaseDeviceGateway, DeviceGatewayAPI, @uncheck
     private var handshake: OpaquePointer? = nil
     private var directSession: DirectSession? = nil
     private var directFailedAt: Date? = nil
+    private var directError: IdeviceGatewayError? = nil
     private let directLock = NSRecursiveLock()
 
     public override init() {
@@ -255,7 +256,9 @@ public final class IdeviceGateway: BaseDeviceGateway, DeviceGatewayAPI, @uncheck
         guard let directIp else { return false }
 
         let hasVPN = deviceEndpointIp != nil && deviceEndpointIp != directIp
-        if hasVPN, let directFailedAt, Date().timeIntervalSince(directFailedAt) < 30 { return false }
+        let age = directFailedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        if hasVPN, age < 30 { return false }
+        if !hasVPN, age < 4, let directError { throw directError }
         do {
             let session = try DirectTunnel.open()
             adapter = session.adapter
@@ -264,10 +267,11 @@ public final class IdeviceGateway: BaseDeviceGateway, DeviceGatewayAPI, @uncheck
             directFailedAt = nil
             return true
         } catch {
-            directFailedAt = Date()
             debugLog("[IdeviceGateway] openDirect() failed: \(error.localizedDescription)")
+            let failure = IdeviceGatewayError(.noConnection, reason: "Couldn't connect without a VPN.\n\(error.localizedDescription)")
+            directFailedAt = Date()
+            directError = failure
             if hasVPN { return false }
-            let failure = IdeviceGatewayError(.connectionFailed, reason: "No VPN: \(error.localizedDescription)")
             lastError = failure
             throw failure
         }

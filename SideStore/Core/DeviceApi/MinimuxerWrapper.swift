@@ -263,8 +263,15 @@ extension MinimuxerError {
         return reason.replacingOccurrences(of: "LocalDevVPN is not connected", with: "the SideStore tunnel in WireGuard is not on")
     }
 
+    private static func directReason(_ reason: String) -> String {
+        reason + "\n\n" + NSLocalizedString("Try again on the other network (Wi-Fi or Personal Hotspot), or pick WireGuard / VPN in Settings › Connection.", comment: "")
+    }
+
     var asOperationError: OperationError {
+        let isDirect = ConnectionConfig.shared.isDirect
         switch self {
+        case .noVPN(let reason) where isDirect, .invalidVPN(let reason) where isDirect, .notReachable(let reason) where isDirect:
+            return .notReachable(reason: Self.directReason(reason))
         case .noDevice(let reason):             return .noDevice(reason: reason)
         case .noConnection(let reason):         return .noConnection(reason: reason)
         case .notReachable(let reason):         return .notReachable(reason: reason)

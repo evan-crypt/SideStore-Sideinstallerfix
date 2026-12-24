@@ -144,7 +144,7 @@ final internal class MinimuxerImpl: MinimuxerAPI {
             case .direct where !net.isUTunAvailable:
                 let hasNetwork = !DirectLink.addresses().isEmpty
                 return .failure(hasNetwork
-                    ? .notReachable("This iPhone refused the connection without a VPN")
+                    ? .notReachable("This iPhone refused the connection without a VPN. Pick WireGuard / VPN in Settings › Connection.")
                     : .noConnection("Join Wi-Fi or turn on Personal Hotspot"))
 
             case .direct, .localVPN:
