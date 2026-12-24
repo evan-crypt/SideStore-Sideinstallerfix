@@ -132,7 +132,7 @@ struct LocationSpoofView: View {
             actionCard
             placesCard
             ToolSection(NSLocalizedString("How it works", comment: ""), icon: "info.circle.fill") {
-                Text(NSLocalizedString("SideStore mounts the Developer Disk Image, then tells iOS to use this location for every app. Keep the WireGuard tunnel on. The fake location lasts while SideStore keeps its connection open, so SideStore plays silent audio in the background to stay alive. Tap Stop or restart your iPhone to get your real location back.", comment: ""))
+                Text(NSLocalizedString("SideStore mounts the Developer Disk Image, then tells iOS to use this location for every app. Stay on Wi-Fi or keep Personal Hotspot on. The fake location lasts while SideStore keeps its connection open, so SideStore plays silent audio in the background to stay alive. Tap Stop or restart your iPhone to get your real location back.", comment: ""))
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }

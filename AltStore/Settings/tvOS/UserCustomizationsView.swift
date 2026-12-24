@@ -6,6 +6,7 @@
 //  Copyright © 2026 SideStore. All rights reserved.
 //
 
+#if os(tvOS)
 import SwiftUI
 import Minimuxer
 
@@ -1076,3 +1077,4 @@ struct UserCustomizationsView: View {
         }
     }
 }
+#endif

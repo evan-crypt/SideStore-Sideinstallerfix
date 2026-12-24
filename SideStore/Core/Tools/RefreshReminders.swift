@@ -65,7 +65,7 @@ enum RefreshReminders {
                 content.title = names.count == 1
                     ? String(format: NSLocalizedString("%@ expires soon", comment: ""), names[0])
                     : String(format: NSLocalizedString("%d apps expire soon", comment: ""), names.count)
-                content.body = String(format: NSLocalizedString("About %d hours left. Join Wi-Fi with the WireGuard tunnel on and tap Refresh Now. %@", comment: ""),
+                content.body = String(format: NSLocalizedString("About %d hours left. Join Wi-Fi and tap Refresh Now. %@", comment: ""),
                                       max(1, hours), names.count == 1 ? "" : names.joined(separator: ", "))
                 content.sound = .default
                 content.categoryIdentifier = category

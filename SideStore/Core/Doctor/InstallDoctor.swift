@@ -203,7 +203,7 @@ final class InstallDoctor {
                             NSLocalizedString("Your signing certificate was revoked or expired. Open Certificates to make a new one, then retry.", comment: ""), [], .certificates)
             case .noConnection, .notReachable, .noVPN, .noDevice, .invalidVPN, .minimuxerNotStarted, .invalidPairingFile, .pairingNotComplete:
                 return make(NSLocalizedString("Can't reach your iPhone", comment: ""),
-                            NSLocalizedString("The WireGuard tunnel or pairing file isn't working right now. The Troubleshooter can walk you through it.", comment: ""), [], .troubleshooter)
+                            NSLocalizedString("The connection or pairing file isn't working right now. The Troubleshooter can walk you through it.", comment: ""), [], .troubleshooter)
             default:
                 break
             }

@@ -30,7 +30,7 @@ struct RemindersView: View {
                         RefreshReminders.reschedule()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { load() }
                     }
-                Text(NSLocalizedString("You get a notification 2 days and 12 hours before apps expire. Tap Refresh Now on it and SideStore opens and refreshes them. Refreshing still needs Wi-Fi and the WireGuard tunnel.", comment: ""))
+                Text(NSLocalizedString("You get a notification 2 days and 12 hours before apps expire. Tap Refresh Now on it and SideStore opens and refreshes them. Refreshing still needs Wi-Fi or Personal Hotspot.", comment: ""))
                     .font(.footnote)
                     .foregroundColor(.secondary)
                 if authorized == false {

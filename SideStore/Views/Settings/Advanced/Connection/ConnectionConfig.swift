@@ -8,6 +8,7 @@
 
 import SwiftUI
 import Combine
+import Minimuxer
 
 final class ConnectionConfig: ObservableObject {
     static let shared = ConnectionConfig()
@@ -34,9 +35,10 @@ final class ConnectionConfig: ObservableObject {
     @Published var remotePeerIp: String?
     @Published var remoteReachable: Bool = false
 
-    @Published var useLocalVPN: Bool = useLocalVPNStorage {
-        didSet { Self.useLocalVPNStorage = useLocalVPN }
+    @Published var mode: DeviceConnectionMode = modeStorage {
+        didSet { Self.modeStorage = mode }
     }
+    @Published var directIp: String?
 
     @Published var wireguardServerHost: String = wireguardServerHostStorage {
         didSet { Self.wireguardServerHostStorage = wireguardServerHost }
@@ -56,10 +58,27 @@ final class ConnectionConfig: ObservableObject {
         set { UserDefaults.standard.remoteServerIp = newValue }
     }
 
-    private static var useLocalVPNStorage: Bool {
-        get { UserDefaults.standard.useLocalVPN }
-        set { UserDefaults.standard.useLocalVPN = newValue }
+    private static var modeStorage: DeviceConnectionMode {
+        get {
+            if let raw = UserDefaults.standard.connectionMode, let mode = DeviceConnectionMode(rawValue: raw) { return mode }
+            return UserDefaults.standard.useLocalVPN ? .direct : .remoteServer
+        }
+        set { UserDefaults.standard.connectionMode = newValue.rawValue }
     }
+
+    var peer: String? {
+        let options: [String?]
+        switch mode {
+        case .remoteServer: options = [remoteServerIp]
+        case .direct: options = [overrideTunnelPeerIp, tunnelPeerIp, directIp]
+        default: options = [overrideTunnelPeerIp, tunnelPeerIp]
+        }
+        return options
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+
+    var isDirect: Bool { mode == .direct && directIp != nil }
 
     private static var wireguardServerHostStorage: String {
         get { UserDefaults.standard.wireGuardServerHost ?? defaultWireGuardServerHost }
@@ -98,7 +117,32 @@ final class ConnectionConfig: ObservableObject {
     }
 }
 
+extension DeviceConnectionMode {
+    var title: String {
+        switch self {
+        case .direct: return NSLocalizedString("No VPN", comment: "")
+        case .localVPN: return NSLocalizedString("WireGuard / VPN", comment: "")
+        case .remoteServer: return NSLocalizedString("Remote Server", comment: "")
+        case .notConfigured: return NSLocalizedString("Not set", comment: "")
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .direct: return NSLocalizedString("Connects over Wi-Fi or Personal Hotspot. Uses your VPN only if that fails.", comment: "")
+        case .localVPN: return NSLocalizedString("Always goes through WireGuard or LocalDevVPN.", comment: "")
+        case .remoteServer: return NSLocalizedString("Reaches the device at an IP address you enter.", comment: "")
+        case .notConfigured: return ""
+        }
+    }
+}
+
 extension UserDefaults {
+    var connectionMode: String? {
+        get { self.string(forKey: "ConnectionMode") }
+        set { self.set(newValue, forKey: "ConnectionMode") }
+    }
+
     @objc var tunnelOverridePeerIp: String? {
         get { self.string(forKey: "TunnelOverridePeerIp") }
         set { self.set(newValue, forKey: "TunnelOverridePeerIp") }

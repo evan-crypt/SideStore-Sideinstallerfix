@@ -186,7 +186,7 @@ struct FriendPairView: View {
                          secondary: SetupAction(title: NSLocalizedString("Pair Another iPhone", comment: "")) { go(.intro) }) {
             VStack(alignment: .leading, spacing: 14) {
                 NumberedStep(number: 1, text: NSLocalizedString("Tap Send Pairing File and AirDrop it to them.", comment: ""))
-                NumberedStep(number: 2, text: NSLocalizedString("In SideStore on their iPhone: Settings › Pairing File Management › Import. In StikDebug, use its Import Pairing File option.", comment: ""))
+                NumberedStep(number: 2, text: NSLocalizedString("In SideStore on their iPhone: Settings › Pairing › Import. In StikDebug, use its Import Pairing File option.", comment: ""))
                 NumberedStep(number: 3, text: NSLocalizedString("A copy stays in Files › Friends' Pairing Files. Delete it once they have it.", comment: ""))
             }
             .padding(18)

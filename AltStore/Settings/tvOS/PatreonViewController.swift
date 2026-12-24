@@ -6,6 +6,7 @@
 //  Copyright © 2019 Riley Testut. All rights reserved.
 //
 
+#if os(tvOS)
 @preconcurrency import UIKit
 
 final class PatreonViewController: UICollectionViewController, UICollectionViewDelegateFlowLayout
@@ -123,4 +124,4 @@ final class AboutPatreonHeaderView: UICollectionReusableView
         self.textView.textContainerInset = UIEdgeInsets(top: self.layoutMargins.left, left: self.layoutMargins.left, bottom: self.layoutMargins.right, right: self.layoutMargins.right)
     }
 }
-
+#endif

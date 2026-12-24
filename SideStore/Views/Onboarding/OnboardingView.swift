@@ -7,6 +7,7 @@
 //
 
 import Minimuxer
+import MinimuxerCommon
 import SwiftUI
 import UniformTypeIdentifiers
 import UserNotifications
@@ -16,7 +17,7 @@ struct OnboardingView: View {
     var onFinish: (() -> Void)? = nil
 
     private enum Page: Int, CaseIterable {
-        case hello, wireGuard, pairing, appleID, reminders, done
+        case hello, connection, pairing, appleID, reminders, done
     }
 
     @State private var page: Page = .hello
@@ -44,8 +45,8 @@ struct OnboardingView: View {
 
                 Group {
                     switch page {
-                    case .hello: HelloPage { go(.wireGuard) }
-                    case .wireGuard: WireGuardSetupPage { go(.pairing) }
+                    case .hello: HelloPage { go(.connection) }
+                    case .connection: ConnectionSetupPage { go(.pairing) }
                     case .pairing: PairingSetupPage { go(.appleID) }
                     case .appleID: AppleIDSetupPage { go(.reminders) }
                     case .reminders: RemindersSetupPage { go(.done) }
@@ -124,8 +125,74 @@ private struct HelloPage: View {
     }
 }
 
+private struct ConnectionSetupPage: View {
+    let onNext: () -> Void
+
+    @State private var usesVPN = ConnectionConfig.shared.mode == .localVPN || !DirectLink.isSupported
+    @State private var hasNetwork = false
+    @State private var answers = false
+    @State private var checking = false
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        if usesVPN {
+            WireGuardSetupPage(onNext: onNext, onDirect: DirectLink.isSupported ? { pick(.direct) } : nil)
+                .transition(.opacity)
+        } else {
+            direct.transition(.opacity)
+        }
+    }
+
+    private var direct: some View {
+        SetupPage(icon: "wifi", tint: .blue,
+                  title: NSLocalizedString("No VPN Needed", comment: ""),
+                  subtitle: NSLocalizedString("SideStore connects to your iPhone by itself over Wi-Fi or Personal Hotspot.", comment: ""),
+                  primary: SetupAction(title: answers ? NSLocalizedString("Continue", comment: "") : NSLocalizedString("Checking…", comment: ""),
+                                       enabled: answers, action: onNext),
+                  secondary: SetupAction(title: NSLocalizedString("Use WireGuard Instead", comment: "")) { pick(.localVPN) }) {
+            VStack(alignment: .leading, spacing: 16) {
+                SetupCheckRow(title: NSLocalizedString("Wi-Fi or Personal Hotspot", comment: ""),
+                              detail: hasNetwork
+                                ? NSLocalizedString("You're on a network.", comment: "")
+                                : NSLocalizedString("Join any Wi-Fi. None around? Turn on Personal Hotspot, nobody has to join it.", comment: ""),
+                              state: hasNetwork ? .done : .waiting)
+                Divider()
+                SetupCheckRow(title: NSLocalizedString("Your iPhone answers", comment: ""),
+                              detail: answers
+                                ? NSLocalizedString("Found it. Pairing comes next.", comment: "")
+                                : NSLocalizedString("If this stays here on Wi-Fi, use WireGuard instead.", comment: ""),
+                              state: answers ? .done : (hasNetwork ? .waiting : .idle))
+            }
+            .padding(18)
+            .glassCard(cornerRadius: 24)
+        }
+        .onAppear(perform: check)
+        .onReceive(timer) { _ in check() }
+    }
+
+    private func pick(_ mode: DeviceConnectionMode) {
+        ConnectionConfig.shared.mode = mode
+        withAnimation { usesVPN = mode == .localVPN }
+        Task { await bindConnectionConfig() }
+    }
+
+    private func check() {
+        guard !checking else { return }
+        checking = true
+        Task {
+            let result = await Task.detached { (!DirectLink.addresses().isEmpty, DirectLink.probe() != nil) }.value
+            withAnimation {
+                hasNetwork = result.0
+                answers = result.1
+            }
+            checking = false
+        }
+    }
+}
+
 private struct WireGuardSetupPage: View {
     let onNext: () -> Void
+    let onDirect: (() -> Void)?
 
     @State private var tunnelUp = false
     @State private var reachable = false
@@ -142,7 +209,9 @@ private struct WireGuardSetupPage: View {
                   subtitle: NSLocalizedString("SideStore talks to your iPhone through a WireGuard tunnel that never leaves the device. Follow the steps, they tick off by themselves.", comment: ""),
                   primary: SetupAction(title: reachable ? NSLocalizedString("Continue", comment: "") : NSLocalizedString("Waiting for the Tunnel…", comment: ""),
                                        enabled: reachable, action: onNext),
-                  secondary: SetupAction(title: NSLocalizedString("Set Up Later", comment: ""), action: onNext)) {
+                  secondary: SetupAction(title: onDirect == nil
+                                         ? NSLocalizedString("Set Up Later", comment: "")
+                                         : NSLocalizedString("Connect Without a VPN", comment: ""), action: onDirect ?? onNext)) {
             VStack(alignment: .leading, spacing: 16) {
                 SetupCheckRow(title: NSLocalizedString("1. Get WireGuard", comment: ""),
                               detail: NSLocalizedString("Free on the App Store.", comment: ""),
@@ -419,7 +488,7 @@ private struct RemindersSetupPage: View {
                             detail: NSLocalizedString("Tap Refresh Now and SideStore opens and refreshes them.", comment: ""))
                 SetupBullet(icon: "wifi", tint: .green,
                             title: NSLocalizedString("Needs Wi-Fi", comment: ""),
-                            detail: NSLocalizedString("iOS only allows refreshing over Wi-Fi with the tunnel on.", comment: ""))
+                            detail: NSLocalizedString("Personal Hotspot works too, even with nobody connected.", comment: ""))
             }
             .padding(18)
             .glassCard(cornerRadius: 24)
